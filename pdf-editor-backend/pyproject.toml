@@ -1,0 +1,11 @@
+[project]
+name = "exactpdf-backend"
+version = "0.1.0"
+description = "FastAPI backend for exact-style online PDF editing"
+requires-python = ">=3.9"
+dependencies = []
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+

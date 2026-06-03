@@ -1,0 +1,136 @@
+services:
+  backend:
+    build:
+      context: ./pdf-editor-backend
+    environment:
+      APP_ENV: development
+      APP_NAME: ExactPDF
+      APP_STORAGE_DIR: /app/storage
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/pdf_editor
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_BACKEND: minio
+      OBJECT_STORAGE_BUCKET: exactpdf
+      OBJECT_STORAGE_REGION: us-east-1
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+      JWT_SECRET_KEY: change_me
+      MAX_FILE_SIZE_MB: 50
+      MAX_PAGE_COUNT: 100
+      AUTO_DELETE_HOURS: 24
+      RATE_LIMIT_PER_MINUTE: 240
+      RUN_JOBS_INLINE: "false"
+      ENQUEUE_JOBS: "true"
+      SIGNED_URL_EXPIRE_SECONDS: 900
+      OCR_ENABLED: "true"
+      OCR_RENDER_SCALE: 2
+      OCR_MIN_CONFIDENCE: 45
+      TESSERACT_CMD: tesseract
+      CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080
+    volumes:
+      - backend-storage:/app/storage
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      minio:
+        condition: service_started
+
+  worker:
+    build:
+      context: ./pdf-editor-backend
+    command: celery -A app.celery_app.celery_app worker --loglevel=info --concurrency=2
+    environment:
+      APP_ENV: development
+      APP_NAME: ExactPDF
+      APP_STORAGE_DIR: /app/storage
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/pdf_editor
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_BACKEND: minio
+      OBJECT_STORAGE_BUCKET: exactpdf
+      OBJECT_STORAGE_REGION: us-east-1
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+      JWT_SECRET_KEY: change_me
+      MAX_FILE_SIZE_MB: 50
+      MAX_PAGE_COUNT: 100
+      AUTO_DELETE_HOURS: 24
+      RUN_JOBS_INLINE: "false"
+      ENQUEUE_JOBS: "true"
+      SIGNED_URL_EXPIRE_SECONDS: 900
+      OCR_ENABLED: "true"
+      OCR_RENDER_SCALE: 2
+      OCR_MIN_CONFIDENCE: 45
+      TESSERACT_CMD: tesseract
+    volumes:
+      - backend-storage:/app/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      minio:
+        condition: service_started
+
+  frontend:
+    build:
+      context: ./pdf-editor-frontend
+    environment:
+      VITE_API_URL: http://localhost:8000/api
+      VITE_APP_NAME: ExactPDF
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: pdf_editor
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d pdf_editor"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/data
+
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./infra/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - frontend
+      - backend
+
+volumes:
+  backend-storage:
+  postgres-data:
+  minio-data:
